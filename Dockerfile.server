@@ -1,0 +1,19 @@
+# Собирает ОФИЦИАЛЬНЫЙ rustdesk-server и применяет патч KeyExchange.
+# Контекст сборки = корень проекта (где лежат rustdesk-server/ и rustdesk-hdds-patch/):
+#   build:
+#     context: .
+#     dockerfile: rustdesk-hdds-patch/Dockerfile.server
+FROM rust:alpine AS b
+RUN apk add --no-cache build-base openssl-dev openssl-libs-static pkgconfig git patch
+WORKDIR /src
+COPY rustdesk-server/ ./
+COPY rustdesk-hdds-patch/hbbs-keyexchange.patch /tmp/kxe.patch
+RUN patch -p1 < /tmp/kxe.patch
+ENV CARGO_NET_GIT_FETCH_WITH_CLI=true
+RUN cargo build --release --all-features
+
+FROM scratch
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+COPY --from=b /src/target/release/hbbs /usr/bin/hbbs
+COPY --from=b /src/target/release/hbbr /usr/bin/hbbr
+WORKDIR /root
