@@ -1,5 +1,5 @@
 diff --git a/src/rendezvous_server.rs b/src/rendezvous_server.rs
-index eaf7190..574baad 100644
+index eaf7190..618109a 100644
 --- a/src/rendezvous_server.rs
 +++ b/src/rendezvous_server.rs
 @@ -16,6 +16,7 @@ use hbb_common::{
@@ -147,7 +147,7 @@ index eaf7190..574baad 100644
              while let Ok(Some(Ok(msg))) = timeout(30_000, b.next()).await {
                  if let tungstenite::Message::Binary(bytes) = msg {
                      if !self.handle_tcp(&bytes, &mut sink, addr, key, ws).await {
-@@ -1216,8 +1269,24 @@ impl RendezvousServer {
+@@ -1216,8 +1269,33 @@ impl RendezvousServer {
              }
          } else {
              let (a, mut b) = Framed::new(stream, BytesCodec::new()).split();
@@ -162,19 +162,28 @@ index eaf7190..574baad 100644
 +            if !key.is_empty() {
 +                self.key_exchange_phase1(addr, &mut sink).await;
 +            }
++            // Decryption state lives outside `sink`: the sink is moved into
++            // `tcp_punch` on the first PunchHoleRequest, but repeated punch
++            // attempts on this connection must still be decrypted.
++            let mut decryptor: Option<Encrypt> = None;
 +            while let Ok(Some(Ok(mut bytes))) = timeout(30_000, b.next()).await {
-+                if let Some(Sink::Tss(s)) = sink.as_mut() {
-+                    if let Some(key) = s.encrypt.as_mut() {
-+                        if let Err(err) = key.dec(&mut bytes) {
-+                            log::error!("dec tcp data from {:?} err: {:?}", addr, err);
-+                            break;
++                if decryptor.is_none() {
++                    if let Some(Sink::Tss(s)) = sink.as_mut() {
++                        if let Some(enc) = s.encrypt.as_ref() {
++                            decryptor = Some(enc.clone());
 +                        }
++                    }
++                }
++                if let Some(dec) = decryptor.as_mut() {
++                    if let Err(err) = dec.dec(&mut bytes) {
++                        log::error!("dec tcp data from {:?} err: {:?}", addr, err);
++                        break;
 +                    }
 +                }
                  if !self.handle_tcp(&bytes, &mut sink, addr, key, ws).await {
                      break;
                  }
-@@ -1230,6 +1299,26 @@ impl RendezvousServer {
+@@ -1230,6 +1308,26 @@ impl RendezvousServer {
          Ok(())
      }
  

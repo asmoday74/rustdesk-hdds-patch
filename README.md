@@ -23,7 +23,13 @@ handshake `KeyExchange`, которого там нет. Без него кли�
 - обработка фазы 2 `KeyExchange` — вывод симметричного ключа
   (`Encrypt::decode` из hbb_common);
 - обёртки `Sink` c `Option<Encrypt>`: шифрование исходящих и расшифровка
-  входящих сообщений после handshake.
+  входящих сообщений после handshake;
+- состояние расшифровки хранится отдельно от `Sink`: при первом
+  `PunchHoleRequest` sink перемещается в `tcp_punch` для отправки ответа,
+  но повторные попытки проброса (повторные `PunchHoleRequest` по тому же
+  TCP-соединению) должны продолжать расшифровываться. Без этого сервер
+  закрывал соединение на второй попытке, и единственная потеря
+  UDP-пакета до пира приводила к «Попробуйте позже» у клиента.
 
 Используется уже существующий в hbb_common примитив `tcp::Encrypt` и тип
 `KeyExchange` из `rendezvous.proto` — зависимости не добавляются. Если `key`
@@ -43,7 +49,7 @@ cd rustdesk-server
 git checkout master          # или конкретный тег 1.1.x
 git apply /path/to/hbbs-keyexchange.patch
 # проверить, что применилось:
-git diff --stat              # должно быть src/rendezvous_server.rs | +105/-16
+git diff --stat              # должно быть src/rendezvous_server.rs | +114/-16
 ```
 
 Если `git apply` ругается (другой тег с дрейфом) — используйте
